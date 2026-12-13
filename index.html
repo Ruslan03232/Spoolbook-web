@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Spoolbook</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spoolbook"><meta name="theme-color" content="#0f766e">
+<style>
+:root{--bg:#f4f6f6;--c:#fff;--t:#1d2327;--m:#667;--a:#0f766e;--r:#d32f2f;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#101415;--c:#1b2124;--t:#e8eded;--m:#9aa;--a:#2dd4bf;--r:#ff6b6b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px -apple-system,system-ui,sans-serif;padding-top:env(safe-area-inset-top)}
+main{padding:12px 14px 96px;max-width:640px;margin:auto}h1{font-size:26px;margin:8px 0}h2{font-size:18px;margin:18px 0 8px}
+.card{background:var(--c);border-radius:14px;padding:12px 14px;margin:8px 0}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sp{display:flex;justify-content:space-between;gap:8px}.m{color:var(--m);font-size:13px}.r{color:var(--r)}.b{font-weight:700}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--c);color:var(--a);cursor:pointer}
+button.p{background:var(--a);color:var(--bg)}button.d{color:var(--r)}
+input,select{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid #8884;background:var(--bg);color:var(--t);margin:4px 0 8px}
+label{display:block;font-size:13px;color:var(--m)}nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--c);padding:6px 0 calc(6px + env(safe-area-inset-bottom));border-top:1px solid #8883}
+nav button{flex:1;background:none;border-radius:0;font-size:12px;color:var(--m)}nav .on{color:var(--a);font-weight:700}
+dialog{border:0;border-radius:16px;background:var(--c);color:var(--t);width:min(92vw,420px);max-height:86vh}dialog::backdrop{background:#0008}
+.bar{height:6px;border-radius:3px;background:#8883;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--a)}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:6px;border:1px solid #8886}
+#print{display:none}@media print{body>*{display:none!important}#print{display:block!important;color:#000;background:#fff;padding:20px}#print td{border:1px solid #999;padding:5px}#print table{border-collapse:collapse;width:100%;margin:10px 0}}
+</style></head><body>
+<main id="app"></main><nav id="nav"></nav><dialog id="dlg"></dialog><div id="print"></div>
+<script src="xlsx.mini.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),K='spoolbook.v1',today=()=>new Date().toISOString().slice(0,10);
+const ST=['Новый','В очереди','Печатается','Постобработка','Готов','Отправлен','Выполнен','Отменён'];
+const MAT=['PLA','PETG','ABS','ASA','TPU','PA','PC','PLA-CF','PETG-CF','Другое'];
+const COL=['#f5f5f5','#1c1c1c','#8a8d91','#d32f2f','#f57c00','#fbc02d','#388e3c','#00897b','#1976d2','#7b1fa2','#ec407a','#e8dcc0'];
+let D=JSON.parse(localStorage.getItem(K)||'null')||{spools:[],prints:[],orders:[],items:[],quotes:[],seq:1,
+cfg:{cur:'₴',tariff:4.32,power:120,pcost:0,plife:3000,empty:250,low:15,shop:'Моя мастерская',contacts:''}};
+let S={tab:0,order:null,closed:false,sub:null,month:today().slice(0,7),
+calc:{grams:'',hours:'',kg:'',waste:0,fail:5,labor:0,fee:0,margin:30,mat:''},pr:{}};
+const save=()=>localStorage.setItem(K,JSON.stringify(D)),nid=()=>D.seq++;
+const n=v=>parseFloat(String(v??'').replace(',','.'))||0,C=()=>D.cfg,m=x=>(Math.round(x*100)/100).toFixed(2).replace('.',',')+' '+C().cur;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sp=id=>D.spools.find(s=>s.id==id),ttl=s=>[s.brand,s.material,s.color].filter(Boolean).join(' ')||'Катушка';
+const its=o=>D.items.filter(i=>i.order==o.id);
+const tot=o=>{const a=its(o),I=a.reduce((s,i)=>s+n(i.qty)*n(i.price),0),Cs=a.reduce((s,i)=>s+n(i.qty)*n(i.cost),0),T=I+n(o.shipping),F=T*n(o.fee)/100;
+return{I,C:Cs,T,F,P:I-Cs-F,paid:n(o.paid),left:T-n(o.paid)}};
+const calc=c=>{const f=(n(c.grams)+n(c.waste))/1000*n(c.kg),e=n(C().power)/1000*n(c.hours)*n(C().tariff),
+w=n(C().plife)>0?n(C().pcost)/n(C().plife)*n(c.hours):0,b=f+e+w+n(c.labor),r=b*n(c.fail)/100,cost=b+r,fee=n(c.fee);
+if(fee>=100||fee<0)return null;const price=cost*(1+n(c.margin)/100)/(1-fee/100);
+return{f,e,w,l:n(c.labor),r,cost,price,fee:price*fee/100,profit:price-price*fee/100-cost}};
+const run=(c,h)=>n(C().power)/1000*h*n(C().tariff)+(n(C().plife)>0?n(C().pcost)/n(C().plife)*h:0);
+const lines=p=>String(p.lines||'').split(';').filter(Boolean).map(x=>x.split(':').map(Number));
+
+function fld([k,l,t,o],v=''){return`<label>${l}${t==='s'?`<select name="${k}">${o.map(x=>{const[a,b]=Array.isArray(x)?x:[x,x];
+return`<option value="${esc(a)}"${String(a)===String(v)?' selected':''}>${esc(b)}</option>`}).join('')}</select>`:
+`<input name="${k}" value="${esc(v)}" ${t==='n'?'inputmode="decimal"':t==='d'?'type="date"':''}>`}</label>`}
+function ask(title,fields,vals,ok,extra=''){const d=$('#dlg');d.innerHTML=`<form method="dialog"><h3>${title}</h3>${fields.map(f=>fld(f,vals[f[0]])).join('')}${extra}
+<div class="row"><button type="button" onclick="$('#dlg').close()">Отмена</button><button class="p" value="ok">Сохранить</button></div></form>`;
+d.returnValue='';d.onclose=()=>{if(d.returnValue!=='ok')return;const r={};fields.forEach(f=>{const v=d.querySelector(`[name=${f[0]}]`).value.trim();r[f[0]]=f[2]==='n'?n(v):v});ok(r)};d.showModal()}
+const sel=(a,empty)=>(empty?[['', empty]]:[]).concat(a);
+
+/* ---------- действия ---------- */
+const A={
+tab:i=>{S.tab=+i;S.order=null;S.sub=null;render()},back:()=>{S.order=null;S.sub=null;render()},
+scope:i=>{S.closed=i==='1';render()},open:i=>{S.order=+i;render()},sub:i=>{S.sub=i;render()},
+newOrder:()=>ask('Новый заказ',OF,{shipping:0,fee:0},r=>{const o={id:nid(),status:ST[0],paid:0,created:today(),done:'',...r};D.orders.push(o);save();S.order=o.id;render()}),
+editOrder:i=>{const o=D.orders.find(o=>o.id==i);ask('Заказ',OF,o,r=>{Object.assign(o,r);save();render()})},
+delOrder:i=>{if(confirm('Удалить заказ?')){D.orders=D.orders.filter(o=>o.id!=i);D.items=D.items.filter(x=>x.order!=i);D.prints.forEach(p=>{if(p.order==i)p.order=''});save();A.back()}},
+addItem:i=>ask('Позиция',[['name','Название'],['qty','Количество','n'],['price','Цена за штуку','n'],['cost','Себестоимость за штуку','n']],{qty:1,cost:0},
+r=>{D.items.push({id:nid(),order:+i,...r,qty:r.qty||1});save();render()}),
+itemQuote:i=>{if(!D.quotes.length)return alert('Нет сохранённых расчётов');ask('Из расчёта',[['q','Расчёт','s',D.quotes.map(q=>[q.id,q.name])]],{},r=>{
+const q=D.quotes.find(q=>q.id==r.q);D.items.push({id:nid(),order:+i,name:q.name,qty:1,price:q.price,cost:q.cost,quote:q.id});save();render()})},
+delItem:i=>{D.items=D.items.filter(x=>x.id!=i);save();render()},
+pay:i=>{const o=D.orders.find(o=>o.id==i),t=tot(o);ask('Оплата (минус — исправить)',[['a','Сумма','n']],{},r=>{o.paid=Math.max(0,n(o.paid)+r.a);save();render()},
+`<p class="m">Итого ${m(t.T)}, оплачено ${m(t.paid)}, осталось ${m(Math.max(0,t.left))}</p>`)},
+payAll:i=>{const o=D.orders.find(o=>o.id==i);o.paid=tot(o).T;save();render()},
+orderPdf:i=>{const o=D.orders.find(o=>o.id==i),t=tot(o);doc(o.title||'Заказ №'+o.id,['Заказ №'+o.id+' от '+o.created,o.client&&'Клиент: '+o.client,o.due&&'Срок: '+o.due].filter(Boolean),
+[['Позиция','Кол-во','Цена','Сумма'],...its(o).map(x=>[x.name,x.qty,m(n(x.price)),m(n(x.qty)*n(x.price))])],
+[['Позиции',m(t.I)],t.T-t.I?['Доставка',m(n(o.shipping))]:0,['Итого',m(t.T),1],['Оплачено',m(t.paid)],['К оплате',m(Math.max(0,t.left)),1]].filter(Boolean))},
+newSpool:()=>spoolForm({material:'PLA',initial:1000,empty:C().empty,color:''}),editSpool:i=>spoolForm(sp(i)),
+weigh:i=>{const s=sp(i),g=prompt('Вес катушки на весах, г (пустая '+n(s.empty)+' г)');if(g===null)return;s.remaining=Math.max(0,n(g)-n(s.empty));save();render()},
+delSpool:i=>{if(confirm('Удалить катушку?')){D.spools=D.spools.filter(s=>s.id!=i);save();render()}},
+logPrint:()=>{const p=S.pr,L=[[p.s1,p.g1],[p.s2,p.g2]].filter(([s,g])=>s&&n(g)>0);if(!L.length)return alert('Выберите катушку и вес');
+let cost=run(0,n(p.h)),ls=[];L.forEach(([s,g])=>{const x=sp(s),g_=n(g),ap=Math.min(g_,n(x.remaining));x.remaining=n(x.remaining)-ap;
+cost+=x.initial?g_*n(x.price)/n(x.initial):0;ls.push(s+':'+g_+':'+ap)});
+D.prints.unshift({id:nid(),ts:new Date().toISOString().slice(0,16).replace('T',' '),name:p.name||'Печать',hours:n(p.h),ok:p.fail?0:1,cost,order:p.order||'',lines:ls.join(';')});
+S.pr={};save();render()},
+delPrint:i=>{const p=D.prints.find(p=>p.id==i);if(!confirm('Удалить запись? Граммы вернутся'))return;lines(p).forEach(([s,,ap])=>{const x=sp(s);if(x)x.remaining=n(x.remaining)+ap});
+D.prints=D.prints.filter(x=>x.id!=i);save();render()},
+saveQuote:()=>{const r=calc(S.calc);if(!r||n(S.calc.grams)<=0)return alert('Введите вес детали');ask('Сохранить расчёт',[['name','Название'],['client','Клиент']],{name:'Расчёт'},x=>{
+D.quotes.unshift({id:nid(),name:x.name||'Расчёт',client:x.client,created:today(),material:S.calc.mat,grams:n(S.calc.grams),hours:n(S.calc.hours),cost:r.cost,price:r.price,profit:r.profit,
+f:r.f,e:r.e,w:r.w,l:r.l,r:r.r});save();render()})},
+quote:i=>{const q=D.quotes.find(q=>q.id==i);ask(q.name,[['act','Действие','s',[['pdf','PDF клиенту'],['pdfb','PDF с разбивкой'],['ord','Добавить в заказ'],['dup','Дублировать'],['del','Удалить']]]],{},r=>{
+if(r.act==='del')D.quotes=D.quotes.filter(x=>x!==q);else if(r.act==='dup')D.quotes.unshift({...q,id:nid(),name:q.name+' (копия)'});
+else if(r.act==='ord'){const a=D.orders.filter(o=>!['Выполнен','Отменён'].includes(o.status));if(!a.length)return alert('Сначала создайте заказ');
+return ask('В заказ',[['o','Заказ','s',a.map(o=>[o.id,(o.client||'Без клиента')+' · '+(o.title||'Заказ')])]],{},x=>{D.items.push({id:nid(),order:+x.o,name:q.name,qty:1,price:q.price,cost:q.cost,quote:q.id});save();alert('Добавлено')})}
+else{const b=r.act==='pdfb',pr=n(q.price),parts=[['Филамент',q.f],['Электричество',q.e],['Износ станка',q.w],['Работа',q.l],['Резерв на брак',q.r]].filter(p=>n(p[1])>0.005);
+doc('Расчёт: '+q.name,[q.client&&'Клиент: '+q.client,'Дата: '+q.created,`${q.material||'—'} · ${q.grams} г · ${q.hours} ч`].filter(Boolean),[['Позиция','Кол-во','Цена','Сумма'],[q.name,1,m(pr),m(pr)]],
+[...(b?[...parts.map(p=>[p[0],m(n(p[1]))]),['Наценка и комиссия',m(pr-parts.reduce((s,p)=>s+n(p[1]),0))]]:[]),['Итого',m(pr),1]])}save();render()})},
+cfg:()=>ask('Настройки',[['shop','Название мастерской (PDF)'],['contacts','Контакты (PDF)'],['cur','Валюта'],['tariff','Тариф за кВт·ч','n'],['power','Мощность принтера, Вт','n'],
+['pcost','Цена принтера','n'],['plife','Ресурс принтера, ч','n'],['empty','Вес пустой катушки, г','n'],['low','Предупреждать при остатке, %','n']],C(),r=>{Object.assign(D.cfg,r);save();render()}),
+xlsx:()=>xlsxOut(),json:()=>give('spoolbook-'+today()+'.json',new Blob([JSON.stringify(D)],{type:'application/json'})),
+imp:()=>$('#file').click()};
+const OF=[['client','Клиент'],['title','Что печатаем'],['due','Срок','d'],['shipping','Доставка для клиента','n'],['fee','Комиссия площадки, %','n'],['notes','Заметки']];
+const spoolForm=s=>ask(s.id?'Катушка':'Новая катушка',[['brand','Бренд'],['material','Материал','s',MAT],['color','Цвет (название)'],['hex','Цвет (HEX, например #d32f2f)'],['initial','Вес пластика, г','n'],
+['remaining','Осталось, г (пусто = полная)','n'],['empty','Пустая катушка, г','n'],['price','Цена катушки','n'],['place','Место']],{remaining:s.id?s.remaining:'',hex:'',...s},
+r=>{r.remaining=r.remaining||r.initial;if(!/^#[0-9a-f]{6}$/i.test(r.hex))r.hex='#8a8d91';if(s.id)Object.assign(s,r);else D.spools.push({id:nid(),...r});save();render()},
+s.id?`<div class="row"><button type="button" onclick="$('#dlg').close();A.weigh(${s.id})">Взвесить</button><button type="button" class="d" onclick="$('#dlg').close();A.delSpool(${s.id})">Удалить</button></div>`:'');
+const CH={status:(v,e)=>{const o=D.orders.find(o=>o.id==e.dataset.i);o.status=v;o.done=v==='Выполнен'?today():'';save();render()},
+calcSpool:v=>{const s=sp(v);if(s){S.calc.kg=s.initial?Math.round(n(s.price)/n(s.initial)*1000):'';S.calc.mat=s.material;render()}},
+month:v=>{S.month=v;render()},pr:(v,e)=>{S.pr[e.dataset.k]=v;if(e.dataset.k==='h')return;paintPr()}};
+
+/* ---------- Excel / файлы ---------- */
+const SH={'Катушки':'spools','Печати':'prints','Заказы':'orders','Позиции':'items','Расчёты':'quotes'};
+async function give(name,blob){const f=new File([blob],name,{type:blob.type});if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+function xlsxOut(){const wb=XLSX.utils.book_new();for(const[k,v]of Object.entries(SH))XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D[v]),k);
+XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(Object.entries(C()).map(([key,value])=>({key,value}))),'Настройки');
+give('spoolbook-'+today()+'.xlsx',new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/octet-stream'}))}
+async function fileIn(f){if(!f)return;try{let N;if(/\.json$/i.test(f.name)){N=JSON.parse(await f.text());if(!N.spools||!N.cfg)throw 0}else{const wb=XLSX.read(await f.arrayBuffer());
+if(!wb.Sheets['Катушки']&&!wb.Sheets['Заказы'])throw 0;N={cfg:{...D.cfg}};for(const[k,v]of Object.entries(SH))N[v]=wb.Sheets[k]?XLSX.utils.sheet_to_json(wb.Sheets[k]):[];
+if(wb.Sheets['Настройки'])XLSX.utils.sheet_to_json(wb.Sheets['Настройки']).forEach(r=>N.cfg[r.key]=r.value)}
+N.seq=1+Math.max(0,...Object.values(SH).flatMap(k=>(N[k]||[]).map(r=>+r.id||0)));
+if(confirm('Заменить текущие данные данными из файла?')){D=N;save();render()}}catch(e){alert('Это не файл Spoolbook')}$('#file').value=''}
+function doc(title,meta,rows,tots){$('#print').innerHTML=`<h1>${esc(C().shop)}</h1><p>${esc(C().contacts)}</p><h2>${esc(title)}</h2>${meta.map(x=>`<p>${esc(x)}</p>`).join('')}
+<table>${rows.map((r,k)=>`<tr>${r.map((c,i)=>`<${k?'td':'th'}${i?' align=right':''}>${esc(c)}</${k?'td':'th'}>`).join('')}</tr>`).join('')}</table>
+${tots.map(([a,b,x])=>`<p align=right>${x?'<b>':''}${esc(a)}: ${esc(b)}${x?'</b>':''}</p>`).join('')}`;setTimeout(print,60)}
+
+/* ---------- экраны ---------- */
+const bt=(a,l,c='',i='')=>`<button class="${c}" data-a="${a}" data-i="${i}">${l}</button>`;
+const empty=t=>`<div class="card m">${t}</div>`;
+function ordersV(){if(S.order)return orderV();const L=D.orders.filter(o=>['Выполнен','Отменён'].includes(o.status)===S.closed).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1);
+return`<h1>Заказы</h1><div class="row">${bt('scope','Активные',S.closed?'':'p','0')}${bt('scope','Закрытые',S.closed?'p':'','1')}${bt('newOrder','+ Заказ')}</div>`+
+(L.map(o=>{const t=tot(o),late=o.due&&o.due<today()&&!S.closed;return`<div class="card" data-a="open" data-i="${o.id}"><div class="b">${esc(o.client||'Без клиента')} · ${esc(o.title||'Заказ')}</div>
+<div class="m ${late?'r':''}">${o.status}${o.due?' · срок '+o.due:''}</div><div class="m">${m(t.T)} · оплачено ${m(t.paid)}${t.left>0.005?' · осталось '+m(t.left):''}</div></div>`}).join('')||empty('Заказов нет'))}
+function orderV(){const o=D.orders.find(o=>o.id==S.order);if(!o){S.order=null;return ordersV()}const t=tot(o),I=its(o);
+const pr=D.prints.filter(p=>p.order==o.id);return`${bt('back','← Назад')}<h1>${esc(o.title||'Заказ')}</h1><div class="m">${esc(o.client||'Без клиента')}${o.due?' · срок '+o.due:''}</div>
+<label>Этап<select data-c="status" data-i="${o.id}">${ST.map(s=>`<option${s===o.status?' selected':''}>${s}</option>`).join('')}</select></label>
+${o.notes?`<div class="m">${esc(o.notes)}</div>`:''}${pr.length?`<div class="m">Напечатано: ${pr.length} шт., факт. себестоимость ${m(pr.reduce((s,p)=>s+n(p.cost),0))}</div>`:''}
+<h2>Позиции</h2>${I.map(x=>`<div class="card sp"><div>${esc(x.name)}<div class="m">${x.qty} × ${m(n(x.price))} · себест. ${m(n(x.cost))}</div></div>${bt('delItem','✕','d',x.id)}</div>`).join('')||empty('Позиций нет')}
+<div class="row">${bt('addItem','+ Позиция','',o.id)}${bt('itemQuote','Из расчёта','',o.id)}</div>
+<div class="card"><div class="sp"><span>Позиции</span><span>${m(t.I)}</span></div><div class="sp"><span>Доставка</span><span>${m(n(o.shipping))}</span></div><div class="sp b"><span>Итого</span><span>${m(t.T)}</span></div><hr>
+<div class="sp"><span>Оплачено</span><span>${m(t.paid)}</span></div><div class="sp b"><span>Осталось</span><span>${m(Math.max(0,t.left))}</span></div><hr>
+<div class="sp"><span>Себестоимость</span><span>${m(t.C)}</span></div><div class="sp"><span>Комиссия (${n(o.fee)} %)</span><span>${m(t.F)}</span></div><div class="sp b"><span>Прибыль</span><span>${m(t.P)}</span></div></div>
+<div class="row">${bt('pay','Принять оплату','p',o.id)}${bt('payAll','Оплачено полностью','',o.id)}${bt('orderPdf','PDF клиенту','',o.id)}</div>
+<div class="row">${bt('editOrder','Изменить','',o.id)}${bt('delOrder','Удалить','d',o.id)}</div>`}
+function spoolsV(){const L=D.spools;return`<h1>Катушки</h1><div class="m">${L.length} шт. · ${(L.reduce((s,x)=>s+n(x.remaining),0)/1000).toFixed(2)} кг</div><div class="row">${bt('newSpool','+ Катушка')}</div>`+
+(L.map(s=>{const f=s.initial?Math.max(0,Math.min(1,s.remaining/s.initial)):0,low=s.initial&&s.remaining<=s.initial*n(C().low)/100;
+return`<div class="card" data-a="editSpool" data-i="${s.id}"><div class="b"><span class="dot" style="background:${esc(s.hex||'#8a8d91')}"></span>${esc(ttl(s))}${low?' <span class="r">⚠</span>':''}</div>
+<div class="m">${Math.round(s.remaining)} из ${Math.round(s.initial)} г${s.place?' · '+esc(s.place):''}</div><div class="bar"><i style="width:${f*100}%;${low?'background:var(--r)':''}"></i></div></div>`}).join('')||empty('Полка пуста'))}
+const inp=(k,l,t='')=>`<label>${l}<input data-c="pr" data-k="${k}" value="${esc(S.pr[k]||'')}" ${t}></label>`;
+const ssel=(k,l,o)=>`<label>${l}<select data-c="pr" data-k="${k}">${o.map(([a,b])=>`<option value="${esc(a)}"${String(S.pr[k]||'')===String(a)?' selected':''}>${esc(b)}</option>`).join('')}</select></label>`;
+function paintPr(){const p=S.pr;let c=run(0,n(p.h)),w=[];[[p.s1,p.g1],[p.s2,p.g2]].forEach(([s,g])=>{const x=sp(s);if(x&&n(g)>0){c+=x.initial?n(g)*n(x.price)/n(x.initial):0;if(n(g)>n(x.remaining))w.push(ttl(x)+': на катушке '+Math.round(x.remaining)+' г')}});
+const e=$('#pv');if(e)e.innerHTML='Себестоимость: '+m(c)+(w.length?`<div class="r">Не хватает: ${esc(w.join('; '))}</div>`:'')}
+function printV(){const o=sel(D.spools.map(s=>[s.id,ttl(s)+' · '+Math.round(s.remaining)+' г']),'— катушка —'),ao=D.orders.filter(x=>!['Выполнен','Отменён'].includes(x.status));
+setTimeout(paintPr);return`<h1>Печать</h1>${D.spools.length?`${inp('name','Название детали')}${inp('h','Время, ч','inputmode="decimal"')}
+${ssel('fail','Результат',[['','Успех'],['1','Брак']])}${ssel('order','Заказ',sel(ao.map(x=>[x.id,(x.client||'Без клиента')+' · '+(x.title||'Заказ')]),'Без заказа'))}
+${ssel('s1','Катушка 1',o)}${inp('g1','Граммы','inputmode="decimal"')}${ssel('s2','Катушка 2 (необязательно)',o)}${inp('g2','Граммы','inputmode="decimal"')}
+<div id="pv" class="card"></div>${bt('logPrint','Записать','p')}`:empty('Сначала добавьте катушку')}<h2>История</h2>`+
+(D.prints.slice(0,40).map(p=>`<div class="card sp"><div><span class="${p.ok?'':'r'}">${p.ok?'✓':'✕'}</span> ${esc(p.name)}<div class="m">${p.ts} · ${lines(p).reduce((s,l)=>s+l[1],0)} г · ${n(p.hours)} ч · ${m(n(p.cost))}</div></div>${bt('delPrint','✕','d',p.id)}</div>`).join('')||empty('Пока пусто'))}
+const cin=(k,l)=>`<label>${l}<input data-calc="${k}" value="${esc(S.calc[k])}" inputmode="decimal"></label>`;
+function paintCalc(){const r=calc(S.calc),e=$('#cr');if(!e)return;e.innerHTML=!r?'<span class="r">Комиссия должна быть от 0 до 100 %</span>':
+[['Филамент',r.f],['Электричество',r.e],['Износ станка',r.w],['Работа',r.l],['Резерв на брак',r.r]].map(([a,b])=>`<div class="sp"><span>${a}</span><span>${m(b)}</span></div>`).join('')+
+`<div class="sp b"><span>Себестоимость</span><span>${m(r.cost)}</span></div><hr><div class="sp b"><span>Цена для клиента</span><span>${m(r.price)}</span></div><div class="sp"><span>Комиссия площадки</span><span>${m(r.fee)}</span></div><div class="sp b"><span>Остаётся вам</span><span>${m(r.profit)}</span></div>`}
+function calcV(){setTimeout(paintCalc);return`<h1>Расчёт</h1><label>Цена с катушки<select data-c="calcSpool">${sel(D.spools.map(s=>[s.id,ttl(s)]),'— вручную —').map(([a,b])=>`<option value="${a}">${esc(b)}</option>`).join('')}</select></label>
+${cin('grams','Вес детали, г')}${cin('hours','Время печати, ч')}${cin('kg','Цена филамента за кг')}${cin('waste','Продувка/поддержки, г')}${cin('fail','Резерв на брак, %')}${cin('labor','Работа/постобработка')}${cin('fee','Комиссия площадки, %')}${cin('margin','Наценка, %')}
+<div class="card" id="cr"></div>${bt('saveQuote','Сохранить расчёт','p')}<h2>Сохранённые расчёты</h2>`+
+(D.quotes.slice(0,40).map(q=>`<div class="card" data-a="quote" data-i="${q.id}"><div class="b">${esc(q.name)}</div><div class="m">${esc(q.client||'без клиента')} · ${m(n(q.price))}</div></div>`).join('')||empty('Пока пусто'))}
+function moreV(){if(S.sub==='stats')return statsV();return`<h1>Ещё</h1><div class="card" data-a="sub" data-i="stats"><div class="b">Месяц</div><div class="m">Выручка, прибыль, расход пластика</div></div>
+<div class="card" data-a="cfg"><div class="b">Настройки</div><div class="m">Мастерская, тариф, принтер</div></div><h2>Резервная копия</h2>
+<div class="row">${bt('xlsx','Экспорт в Excel','p')}${bt('imp','Импорт из файла')}${bt('json','Копия JSON')}</div>
+<p class="m">Excel-файл содержит листы: Катушки, Печати, Заказы, Позиции, Расчёты, Настройки. Его можно править на компьютере и загрузить обратно (импорт принимает .xlsx и .json). Импорт заменяет все данные.</p>`}
+function statsV(){const mo=S.month,ms=[...new Set([today().slice(0,7),...D.prints.map(p=>p.ts.slice(0,7)),...D.orders.filter(o=>o.done).map(o=>o.done.slice(0,7))])].sort().reverse();
+const oo=D.orders.filter(o=>o.status==='Выполнен'&&String(o.done).startsWith(mo)),f=oo.reduce((a,o)=>{const t=tot(o);a.r+=t.T;a.c+=t.C;a.f+=t.F;a.p+=t.P;return a},{r:0,c:0,f:0,p:0});
+const pp=D.prints.filter(p=>p.ts.startsWith(mo)),by={};let g=0,fg=0;pp.forEach(p=>lines(p).forEach(([s,x])=>{const k=sp(s)?.material||'?';by[k]=(by[k]||0)+x;g+=x;if(!p.ok)fg+=x}));
+const low=D.spools.filter(s=>s.initial&&s.remaining<=s.initial*n(C().low)/100);
+return`${bt('back','← Назад')}<h1>Месяц</h1><label><select data-c="month">${ms.map(x=>`<option${x===mo?' selected':''}>${x}</option>`).join('')}</select></label>
+<div class="card"><div class="b">Деньги (закрытые заказы)</div><div class="sp"><span>Заказов</span><span>${oo.length}</span></div><div class="sp"><span>Выручка</span><span>${m(f.r)}</span></div><div class="sp"><span>Себестоимость</span><span>${m(f.c)}</span></div>
+<div class="sp"><span>Комиссии</span><span>${m(f.f)}</span></div><div class="sp b"><span>Чистая прибыль</span><span>${m(f.p)}</span></div><div class="sp"><span>Маржа</span><span>${f.r?Math.round(f.p/f.r*100):0} %</span></div></div>
+<div class="card"><div class="b">Печать</div><div class="sp"><span>Печатей / брак</span><span>${pp.length} / ${pp.filter(p=>!p.ok).length}</span></div><div class="sp"><span>Часов</span><span>${pp.reduce((s,p)=>s+n(p.hours),0).toFixed(1)}</span></div>
+<div class="sp"><span>Израсходовано</span><span>${Math.round(g)} г</span></div><div class="sp"><span>Ушло в брак</span><span>${Math.round(fg)} г</span></div>${Object.entries(by).map(([k,v])=>`<div class="sp m"><span>${esc(k)}</span><span>${Math.round(v)} г</span></div>`).join('')}</div>
+<div class="card"><div class="b">Пора докупить</div>${low.map(s=>`<div class="sp"><span>${esc(ttl(s))}</span><span>${Math.round(s.remaining)} г</span></div>`).join('')||'<span class="m">Всё в порядке</span>'}</div>`}
+
+function render(){$('#app').innerHTML=[ordersV,spoolsV,printV,calcV,moreV][S.tab]();
+$('#nav').innerHTML=['Заказы','Катушки','Печать','Расчёт','Ещё'].map((t,i)=>`<button class="${i===S.tab?'on':''}" data-a="tab" data-i="${i}">${t}</button>`).join('')}
+document.addEventListener('click',e=>{if(e.target.closest('dialog'))return;const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.i)});
+document.addEventListener('change',e=>{const s=e.target.closest('[data-c]');if(s)CH[s.dataset.c](s.value,s)});
+document.addEventListener('input',e=>{const s=e.target.closest('[data-calc]');if(s){S.calc[s.dataset.calc]=s.value;paintCalc()}const p=e.target.closest('[data-c=pr]');if(p){S.pr[p.dataset.k]=p.value;paintPr()}});
+const fi=document.createElement('input');fi.type='file';fi.id='file';fi.accept='.xlsx,.xls,.json';fi.hidden=true;fi.onchange=()=>fileIn(fi.files[0]);document.body.append(fi);
+render();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>

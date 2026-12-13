@@ -20,6 +20,16 @@ dialog{border:0;border-radius:16px;background:var(--c);color:var(--t);width:min(
 .bar{height:6px;border-radius:3px;background:#8883;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--a)}
 .dot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:6px;border:1px solid #8886}
 #print{display:none}@media print{body>*{display:none!important}#print{display:block!important;color:#000;background:#fff;padding:20px}#print td{border:1px solid #999;padding:5px}#print table{border-collapse:collapse;width:100%;margin:10px 0}}
+html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+body{-webkit-tap-highlight-color:transparent;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+button,[data-a],select,input{touch-action:manipulation}button{min-height:44px;transition:transform .12s,opacity .12s}
+button:active,.card[data-a]:active{transform:scale(.97);opacity:.8}.card{transition:transform .12s,opacity .12s}
+main.fx>*{animation:in .3s cubic-bezier(.2,.8,.2,1) both}main.fx>*:nth-child(n+3){animation-delay:.04s}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+dialog[open]{animation:pop .24s cubic-bezier(.2,.8,.2,1)}dialog[open]::backdrop{animation:fade .24s}
+@keyframes pop{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}@keyframes fade{from{opacity:0}}
+nav button{transition:color .2s}
+@media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <main id="app"></main><nav id="nav"></nav><dialog id="dlg"></dialog><div id="print"></div>
 <script src="xlsx.mini.min.js"></script>
@@ -56,8 +66,8 @@ const sel=(a,empty)=>(empty?[['', empty]]:[]).concat(a);
 
 /* ---------- действия ---------- */
 const A={
-tab:i=>{S.tab=+i;S.order=null;S.sub=null;render()},back:()=>{S.order=null;S.sub=null;render()},
-scope:i=>{S.closed=i==='1';render()},open:i=>{S.order=+i;render()},sub:i=>{S.sub=i;render()},
+tab:i=>{S.fx=1;S.tab=+i;S.order=null;S.sub=null;render()},back:()=>{S.fx=1;S.order=null;S.sub=null;render()},
+scope:i=>{S.closed=i==='1';render()},open:i=>{S.fx=1;S.order=+i;render()},sub:i=>{S.fx=1;S.sub=i;render()},
 newOrder:()=>ask('Новый заказ',OF,{shipping:0,fee:0},r=>{const o={id:nid(),status:ST[0],paid:0,created:today(),done:'',...r};D.orders.push(o);save();S.order=o.id;render()}),
 editOrder:i=>{const o=D.orders.find(o=>o.id==i);ask('Заказ',OF,o,r=>{Object.assign(o,r);save();render()})},
 delOrder:i=>{if(confirm('Удалить заказ?')){D.orders=D.orders.filter(o=>o.id!=i);D.items=D.items.filter(x=>x.order!=i);D.prints.forEach(p=>{if(p.order==i)p.order=''});save();A.back()}},
@@ -176,8 +186,8 @@ return`${bt('back','← Назад')}<h1>Месяц</h1><label><select data-c="m
 <div class="sp"><span>Израсходовано</span><span>${Math.round(g)} г</span></div><div class="sp"><span>Ушло в брак</span><span>${Math.round(fg)} г</span></div>${Object.entries(by).map(([k,v])=>`<div class="sp m"><span>${esc(k)}</span><span>${Math.round(v)} г</span></div>`).join('')}</div>
 <div class="card"><div class="b">Пора докупить</div>${low.map(s=>`<div class="sp"><span>${esc(ttl(s))}</span><span>${Math.round(s.remaining)} г</span></div>`).join('')||'<span class="m">Всё в порядке</span>'}</div>`}
 
-function render(){$('#app').innerHTML=[ordersV,spoolsV,printV,calcV,moreV][S.tab]();
-$('#nav').innerHTML=['Заказы','Катушки','Печать','Расчёт','Ещё'].map((t,i)=>`<button class="${i===S.tab?'on':''}" data-a="tab" data-i="${i}">${t}</button>`).join('')}
+function render(){const fx=S.fx;S.fx=0;$('#app').classList.toggle('fx',!!fx);$('#app').innerHTML=[ordersV,spoolsV,printV,calcV,moreV][S.tab]();
+$('#nav').innerHTML=['Заказы','Катушки','Печать','Расчёт','Ещё'].map((t,i)=>`<button class="${i===S.tab?'on':''}" data-a="tab" data-i="${i}">${t}</button>`).join('');if(fx)scrollTo(0,0)}
 document.addEventListener('click',e=>{if(e.target.closest('dialog'))return;const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.i)});
 document.addEventListener('change',e=>{const s=e.target.closest('[data-c]');if(s)CH[s.dataset.c](s.value,s)});
 document.addEventListener('input',e=>{const s=e.target.closest('[data-calc]');if(s){S.calc[s.dataset.calc]=s.value;paintCalc()}const p=e.target.closest('[data-c=pr]');if(p){S.pr[p.dataset.k]=p.value;paintPr()}});

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><title>Spoolbook</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Spoolbook"><meta name="theme-color" content="#0f766e">
@@ -8,7 +8,7 @@
 :root{--bg:#f4f6f6;--c:#fff;--t:#1d2327;--m:#667;--a:#0f766e;--r:#d32f2f;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#101415;--c:#1b2124;--t:#e8eded;--m:#9aa;--a:#2dd4bf;--r:#ff6b6b}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px -apple-system,system-ui,sans-serif;padding-top:env(safe-area-inset-top)}
-main{padding:12px 14px 96px;max-width:640px;margin:auto}h1{font-size:26px;margin:8px 0}h2{font-size:18px;margin:18px 0 8px}
+main{padding:12px 14px 96px;max-width:480px;margin:auto}h1{font-size:26px;margin:8px 0}h2{font-size:18px;margin:18px 0 8px}
 .card{background:var(--c);border-radius:14px;padding:12px 14px;margin:8px 0}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .sp{display:flex;justify-content:space-between;gap:8px}.m{color:var(--m);font-size:13px}.r{color:var(--r)}.b{font-weight:700}
 button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--c);color:var(--a);cursor:pointer}
@@ -30,6 +30,9 @@ dialog[open]{animation:pop .24s cubic-bezier(.2,.8,.2,1)}dialog[open]::backdrop{
 @keyframes pop{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}@keyframes fade{from{opacity:0}}
 nav button{transition:color .2s}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
+html,body{max-width:100%;overflow-x:hidden}input,select,textarea{font-size:16px!important}
+nav button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;padding:6px 0}
+h1 svg,.b svg{vertical-align:-4px;color:var(--a);margin-right:6px}h1 svg{vertical-align:-5px}
 </style></head><body>
 <main id="app"></main><nav id="nav"></nav><dialog id="dlg"></dialog><div id="print"></div>
 <script src="xlsx.mini.min.js"></script>
@@ -45,6 +48,14 @@ calc:{grams:'',hours:'',kg:'',waste:0,fail:5,labor:0,fee:0,margin:30,mat:''},pr:
 const save=()=>localStorage.setItem(K,JSON.stringify(D)),nid=()=>D.seq++;
 const n=v=>parseFloat(String(v??'').replace(',','.'))||0,C=()=>D.cfg,m=x=>(Math.round(x*100)/100).toFixed(2).replace('.',',')+' '+C().cur;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P={orders:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 12h6M9 16h4"/>',
+spool:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+print:'<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
+calc:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18.5h.01M12 18.5h.01M16 18.5h.01"/>',
+more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+cfg:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'};
+const ic=(k,z=24)=>`<svg viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[k]}</svg>`;
 const sp=id=>D.spools.find(s=>s.id==id),ttl=s=>[s.brand,s.material,s.color].filter(Boolean).join(' ')||'Катушка';
 const its=o=>D.items.filter(i=>i.order==o.id);
 const tot=o=>{const a=its(o),I=a.reduce((s,i)=>s+n(i.qty)*n(i.price),0),Cs=a.reduce((s,i)=>s+n(i.qty)*n(i.cost),0),T=I+n(o.shipping),F=T*n(o.fee)/100;
@@ -135,7 +146,7 @@ ${tots.map(([a,b,x])=>`<p align=right>${x?'<b>':''}${esc(a)}: ${esc(b)}${x?'</b>
 const bt=(a,l,c='',i='')=>`<button class="${c}" data-a="${a}" data-i="${i}">${l}</button>`;
 const empty=t=>`<div class="card m">${t}</div>`;
 function ordersV(){if(S.order)return orderV();const L=D.orders.filter(o=>['Выполнен','Отменён'].includes(o.status)===S.closed).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1);
-return`<h1>Заказы</h1><div class="row">${bt('scope','Активные',S.closed?'':'p','0')}${bt('scope','Закрытые',S.closed?'p':'','1')}${bt('newOrder','+ Заказ')}</div>`+
+return`<h1>${ic('orders',26)}Заказы</h1><div class="row">${bt('scope','Активные',S.closed?'':'p','0')}${bt('scope','Закрытые',S.closed?'p':'','1')}${bt('newOrder','+ Заказ')}</div>`+
 (L.map(o=>{const t=tot(o),late=o.due&&o.due<today()&&!S.closed;return`<div class="card" data-a="open" data-i="${o.id}"><div class="b">${esc(o.client||'Без клиента')} · ${esc(o.title||'Заказ')}</div>
 <div class="m ${late?'r':''}">${o.status}${o.due?' · срок '+o.due:''}</div><div class="m">${m(t.T)} · оплачено ${m(t.paid)}${t.left>0.005?' · осталось '+m(t.left):''}</div></div>`}).join('')||empty('Заказов нет'))}
 function orderV(){const o=D.orders.find(o=>o.id==S.order);if(!o){S.order=null;return ordersV()}const t=tot(o),I=its(o);
@@ -149,7 +160,7 @@ ${o.notes?`<div class="m">${esc(o.notes)}</div>`:''}${pr.length?`<div class="m">
 <div class="sp"><span>Себестоимость</span><span>${m(t.C)}</span></div><div class="sp"><span>Комиссия (${n(o.fee)} %)</span><span>${m(t.F)}</span></div><div class="sp b"><span>Прибыль</span><span>${m(t.P)}</span></div></div>
 <div class="row">${bt('pay','Принять оплату','p',o.id)}${bt('payAll','Оплачено полностью','',o.id)}${bt('orderPdf','PDF клиенту','',o.id)}</div>
 <div class="row">${bt('editOrder','Изменить','',o.id)}${bt('delOrder','Удалить','d',o.id)}</div>`}
-function spoolsV(){const L=D.spools;return`<h1>Катушки</h1><div class="m">${L.length} шт. · ${(L.reduce((s,x)=>s+n(x.remaining),0)/1000).toFixed(2)} кг</div><div class="row">${bt('newSpool','+ Катушка')}</div>`+
+function spoolsV(){const L=D.spools;return`<h1>${ic('spool',26)}Катушки</h1><div class="m">${L.length} шт. · ${(L.reduce((s,x)=>s+n(x.remaining),0)/1000).toFixed(2)} кг</div><div class="row">${bt('newSpool','+ Катушка')}</div>`+
 (L.map(s=>{const f=s.initial?Math.max(0,Math.min(1,s.remaining/s.initial)):0,low=s.initial&&s.remaining<=s.initial*n(C().low)/100;
 return`<div class="card" data-a="editSpool" data-i="${s.id}"><div class="b"><span class="dot" style="background:${esc(s.hex||'#8a8d91')}"></span>${esc(ttl(s))}${low?' <span class="r">⚠</span>':''}</div>
 <div class="m">${Math.round(s.remaining)} из ${Math.round(s.initial)} г${s.place?' · '+esc(s.place):''}</div><div class="bar"><i style="width:${f*100}%;${low?'background:var(--r)':''}"></i></div></div>`}).join('')||empty('Полка пуста'))}
@@ -158,7 +169,7 @@ const ssel=(k,l,o)=>`<label>${l}<select data-c="pr" data-k="${k}">${o.map(([a,b]
 function paintPr(){const p=S.pr;let c=run(0,n(p.h)),w=[];[[p.s1,p.g1],[p.s2,p.g2]].forEach(([s,g])=>{const x=sp(s);if(x&&n(g)>0){c+=x.initial?n(g)*n(x.price)/n(x.initial):0;if(n(g)>n(x.remaining))w.push(ttl(x)+': на катушке '+Math.round(x.remaining)+' г')}});
 const e=$('#pv');if(e)e.innerHTML='Себестоимость: '+m(c)+(w.length?`<div class="r">Не хватает: ${esc(w.join('; '))}</div>`:'')}
 function printV(){const o=sel(D.spools.map(s=>[s.id,ttl(s)+' · '+Math.round(s.remaining)+' г']),'— катушка —'),ao=D.orders.filter(x=>!['Выполнен','Отменён'].includes(x.status));
-setTimeout(paintPr);return`<h1>Печать</h1>${D.spools.length?`${inp('name','Название детали')}${inp('h','Время, ч','inputmode="decimal"')}
+setTimeout(paintPr);return`<h1>${ic('print',26)}Печать</h1>${D.spools.length?`${inp('name','Название детали')}${inp('h','Время, ч','inputmode="decimal"')}
 ${ssel('fail','Результат',[['','Успех'],['1','Брак']])}${ssel('order','Заказ',sel(ao.map(x=>[x.id,(x.client||'Без клиента')+' · '+(x.title||'Заказ')]),'Без заказа'))}
 ${ssel('s1','Катушка 1',o)}${inp('g1','Граммы','inputmode="decimal"')}${ssel('s2','Катушка 2 (необязательно)',o)}${inp('g2','Граммы','inputmode="decimal"')}
 <div id="pv" class="card"></div>${bt('logPrint','Записать','p')}`:empty('Сначала добавьте катушку')}<h2>История</h2>`+
@@ -167,19 +178,19 @@ const cin=(k,l)=>`<label>${l}<input data-calc="${k}" value="${esc(S.calc[k])}" i
 function paintCalc(){const r=calc(S.calc),e=$('#cr');if(!e)return;e.innerHTML=!r?'<span class="r">Комиссия должна быть от 0 до 100 %</span>':
 [['Филамент',r.f],['Электричество',r.e],['Износ станка',r.w],['Работа',r.l],['Резерв на брак',r.r]].map(([a,b])=>`<div class="sp"><span>${a}</span><span>${m(b)}</span></div>`).join('')+
 `<div class="sp b"><span>Себестоимость</span><span>${m(r.cost)}</span></div><hr><div class="sp b"><span>Цена для клиента</span><span>${m(r.price)}</span></div><div class="sp"><span>Комиссия площадки</span><span>${m(r.fee)}</span></div><div class="sp b"><span>Остаётся вам</span><span>${m(r.profit)}</span></div>`}
-function calcV(){setTimeout(paintCalc);return`<h1>Расчёт</h1><label>Цена с катушки<select data-c="calcSpool">${sel(D.spools.map(s=>[s.id,ttl(s)]),'— вручную —').map(([a,b])=>`<option value="${a}">${esc(b)}</option>`).join('')}</select></label>
+function calcV(){setTimeout(paintCalc);return`<h1>${ic('calc',26)}Расчёт</h1><label>Цена с катушки<select data-c="calcSpool">${sel(D.spools.map(s=>[s.id,ttl(s)]),'— вручную —').map(([a,b])=>`<option value="${a}">${esc(b)}</option>`).join('')}</select></label>
 ${cin('grams','Вес детали, г')}${cin('hours','Время печати, ч')}${cin('kg','Цена филамента за кг')}${cin('waste','Продувка/поддержки, г')}${cin('fail','Резерв на брак, %')}${cin('labor','Работа/постобработка')}${cin('fee','Комиссия площадки, %')}${cin('margin','Наценка, %')}
 <div class="card" id="cr"></div>${bt('saveQuote','Сохранить расчёт','p')}<h2>Сохранённые расчёты</h2>`+
 (D.quotes.slice(0,40).map(q=>`<div class="card" data-a="quote" data-i="${q.id}"><div class="b">${esc(q.name)}</div><div class="m">${esc(q.client||'без клиента')} · ${m(n(q.price))}</div></div>`).join('')||empty('Пока пусто'))}
-function moreV(){if(S.sub==='stats')return statsV();return`<h1>Ещё</h1><div class="card" data-a="sub" data-i="stats"><div class="b">Месяц</div><div class="m">Выручка, прибыль, расход пластика</div></div>
-<div class="card" data-a="cfg"><div class="b">Настройки</div><div class="m">Мастерская, тариф, принтер</div></div><h2>Резервная копия</h2>
+function moreV(){if(S.sub==='stats')return statsV();return`<h1>${ic('more',26)}Ещё</h1><div class="card" data-a="sub" data-i="stats"><div class="b">${ic('chart',20)}Месяц</div><div class="m">Выручка, прибыль, расход пластика</div></div>
+<div class="card" data-a="cfg"><div class="b">${ic('cfg',20)}Настройки</div><div class="m">Мастерская, тариф, принтер</div></div><h2>Резервная копия</h2>
 <div class="row">${bt('xlsx','Экспорт в Excel','p')}${bt('imp','Импорт из файла')}${bt('json','Копия JSON')}</div>
 <p class="m">Excel-файл содержит листы: Катушки, Печати, Заказы, Позиции, Расчёты, Настройки. Его можно править на компьютере и загрузить обратно (импорт принимает .xlsx и .json). Импорт заменяет все данные.</p>`}
 function statsV(){const mo=S.month,ms=[...new Set([today().slice(0,7),...D.prints.map(p=>p.ts.slice(0,7)),...D.orders.filter(o=>o.done).map(o=>o.done.slice(0,7))])].sort().reverse();
 const oo=D.orders.filter(o=>o.status==='Выполнен'&&String(o.done).startsWith(mo)),f=oo.reduce((a,o)=>{const t=tot(o);a.r+=t.T;a.c+=t.C;a.f+=t.F;a.p+=t.P;return a},{r:0,c:0,f:0,p:0});
 const pp=D.prints.filter(p=>p.ts.startsWith(mo)),by={};let g=0,fg=0;pp.forEach(p=>lines(p).forEach(([s,x])=>{const k=sp(s)?.material||'?';by[k]=(by[k]||0)+x;g+=x;if(!p.ok)fg+=x}));
 const low=D.spools.filter(s=>s.initial&&s.remaining<=s.initial*n(C().low)/100);
-return`${bt('back','← Назад')}<h1>Месяц</h1><label><select data-c="month">${ms.map(x=>`<option${x===mo?' selected':''}>${x}</option>`).join('')}</select></label>
+return`${bt('back','← Назад')}<h1>${ic('chart',26)}Месяц</h1><label><select data-c="month">${ms.map(x=>`<option${x===mo?' selected':''}>${x}</option>`).join('')}</select></label>
 <div class="card"><div class="b">Деньги (закрытые заказы)</div><div class="sp"><span>Заказов</span><span>${oo.length}</span></div><div class="sp"><span>Выручка</span><span>${m(f.r)}</span></div><div class="sp"><span>Себестоимость</span><span>${m(f.c)}</span></div>
 <div class="sp"><span>Комиссии</span><span>${m(f.f)}</span></div><div class="sp b"><span>Чистая прибыль</span><span>${m(f.p)}</span></div><div class="sp"><span>Маржа</span><span>${f.r?Math.round(f.p/f.r*100):0} %</span></div></div>
 <div class="card"><div class="b">Печать</div><div class="sp"><span>Печатей / брак</span><span>${pp.length} / ${pp.filter(p=>!p.ok).length}</span></div><div class="sp"><span>Часов</span><span>${pp.reduce((s,p)=>s+n(p.hours),0).toFixed(1)}</span></div>
@@ -187,7 +198,7 @@ return`${bt('back','← Назад')}<h1>Месяц</h1><label><select data-c="m
 <div class="card"><div class="b">Пора докупить</div>${low.map(s=>`<div class="sp"><span>${esc(ttl(s))}</span><span>${Math.round(s.remaining)} г</span></div>`).join('')||'<span class="m">Всё в порядке</span>'}</div>`}
 
 function render(){const fx=S.fx;S.fx=0;$('#app').classList.toggle('fx',!!fx);$('#app').innerHTML=[ordersV,spoolsV,printV,calcV,moreV][S.tab]();
-$('#nav').innerHTML=['Заказы','Катушки','Печать','Расчёт','Ещё'].map((t,i)=>`<button class="${i===S.tab?'on':''}" data-a="tab" data-i="${i}">${t}</button>`).join('');if(fx)scrollTo(0,0)}
+$('#nav').innerHTML=['Заказы','Катушки','Печать','Расчёт','Ещё'].map((t,i)=>`<button class="${i===S.tab?'on':''}" data-a="tab" data-i="${i}">${ic(['orders','spool','print','calc','more'][i])}${t}</button>`).join('');if(fx)scrollTo(0,0)}
 document.addEventListener('click',e=>{if(e.target.closest('dialog'))return;const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.i)});
 document.addEventListener('change',e=>{const s=e.target.closest('[data-c]');if(s)CH[s.dataset.c](s.value,s)});
 document.addEventListener('input',e=>{const s=e.target.closest('[data-calc]');if(s){S.calc[s.dataset.calc]=s.value;paintCalc()}const p=e.target.closest('[data-c=pr]');if(p){S.pr[p.dataset.k]=p.value;paintPr()}});
